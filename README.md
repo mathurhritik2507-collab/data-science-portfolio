@@ -105,3 +105,12 @@ This work reflects research methodology, technical literature analysis, and scie
 [LinkedIn](https://www.linkedin.com/in/hritikmathur/) · [GitHub](https://github.com/mathurhritik2507)
 
 > **Portfolio transparency:** Some projects use synthetic datasets or are prototypes/beta builds. Repository READMEs describe current implementation status and limitations.
+
+## New engineering labs — work in progress
+
+| Lab | Current implementation | Next milestone |
+|---|---|---|
+| [AIOps Incident Copilot](projects/aiops-incident-copilot/) | Synthetic telemetry and deterministic threshold triage | Grounded runbook retrieval and evaluation |
+| [Data Quality Monitor](projects/data-quality-monitor/) | Synthetic CSV and basic validation | Schema contracts and pipeline integration |
+
+These starters are not production services; runtime validation is pending.
