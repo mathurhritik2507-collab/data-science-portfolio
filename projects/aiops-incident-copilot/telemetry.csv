@@ -1,0 +1,4 @@
+device,latency_ms,packet_loss_pct,cpu_pct
+router-a,25,0.1,40
+router-b,180,4.5,92
+router-c,55,0.2,60
