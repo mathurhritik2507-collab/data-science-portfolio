@@ -20,7 +20,7 @@ Lum and Isaac (2016) caution against treating historical enforcement records as 
 
 ## Dataset and preparation
 
-**Public source:** [NYC Open Data, NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc), dataset ID `uip8-fykc`. The locally analyzed extract covers January 1 through June 30, 2026, with **141,870 records and 19 original columns**. A preliminary audit found no duplicated nonblank arrest IDs; **864 rows** were missing `LAW_CAT_CD`. We restrict supervised analysis to the **138,580** rows labeled felony (`F`, **55,651**) or misdemeanor (`M`, **82,929**). Other statutory charge labels are outside the binary target.
+**Public source:** [NYC Open Data, NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc), dataset ID `uip8-fykc`. The locally analyzed extract covers January 1 through June 30, 2026, with **141,870 records and 19 original columns**. A preliminary audit found no duplicated nonblank arrest IDs. Of **141,870** raw records, **864** have missing `LAW_CAT_CD` and **2,426** have non-F/M label values: `V` (1,896), `9` (426), `I` (99), and the literal `(null)` (5). Thus **3,290** records were excluded, leaving **138,580** for binary classification: felony (`F`, **55,651**) and misdemeanor (`M`, **82,929**). The label `9` is retained as a literal code in this count, not interpreted as felony or misdemeanor.
 
 Target `y=1` means the *existing recorded classification* is felony; `y=0` means misdemeanor. The eight predictors are **month, weekday, borough, arrest precinct, jurisdiction code, latitude, longitude, and day of month**. Categorical features are one-hot encoded; missing numeric values are median-imputed using the internal training partition. We exclude `LAW_CAT_CD` itself; charge code and offense fields (`LAW_CODE`, `PD_CD`, `PD_DESC`, `KY_CD`, `OFNS_DESC`); arrest ID; and demographic fields (age, race, sex). Exclusion of demographic columns is not evidence of fairness.
 
@@ -52,6 +52,12 @@ The model was refitted on the full outer training data after model and threshold
 - Actual felony → predicted misdemeanor **5,346** (false negative); predicted felony **5,784** (true positive).  
 
 The model improves **overall accuracy by 4.95 percentage points** over always predicting misdemeanor; its AUC indicates **moderate**, not strong, ranking information. At the chosen threshold it fails to identify about 48% of felony-labeled records and falsely labels 4,412 misdemeanor records as felonies. Its train accuracy (**68.83%**) exceeds test accuracy (**64.79%**), indicating a measurable generalization gap.
+
+## Reconciliation with the previously approved SARD abstract
+
+The approved abstract described a **class-balanced Random Forest** on **five contextual predictors**, using a 0.50 decision threshold. On the same stratified 80/20 split, its held-out test accuracy was **53.94%**, felony recall **78.58%**, felony F1 **0.5781**, and ROC-AUC **0.6174**. The final poster reports the subsequently evaluated **LightGBM**, adding latitude, longitude, and day of month (eight predictors total), with 800 boosting trees, 31 leaves, depth 9, learning rate 0.055, and a **0.45 threshold selected within the training data** subject to validation felony F1 >= 0.54.
+
+The final LightGBM's held-out test accuracy is **64.79%**, ROC-AUC **0.6921**, felony F1 **0.5424**, and felony recall **51.97%**. Compared with the Random Forest, LightGBM makes fewer felony predictions: false positives fall from **10,381** to **4,412**, whereas missed felony records (false negatives) increase from **2,384** to **5,346**. Thus the drop in felony recall is an explicit **precision–recall and model-selection tradeoff**, not a discrepancy in data size or a claim that the advanced model is uniformly superior. All reported final figures match the saved, executed advanced-model notebook, and there was no change to the outer held-out test set.
 
 ## Interpretation, risks, and limitations
 
