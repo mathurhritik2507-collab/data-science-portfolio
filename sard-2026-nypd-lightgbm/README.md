@@ -1,85 +1,143 @@
 # Assessing the Predictive Value of Temporal and Geographic Features in NYPD Arrest Classification
 
-**SARD 2026 / CS667 research report — Team 5**  
-**Researchers:** Hritik Mathur and Eric Chisala  
-**Faculty advisor:** Dr. Krishna Bathula  
-**Institution:** Seidenberg School of Computer Science and Information Systems, Pace University  
-**Data interval:** January–June 2026
+**SARD 2026 · Abstract A-16 · CS667 Team 5 · Pace University**
 
-> This is a student research demonstration using historical NYPD arrest records. The model is not a risk score, a measure of guilt, a crime-rate estimator, or a tool suitable for deployment in law enforcement.
+**Hritik Mathur** · **Eric Chisala** · Faculty Advisor **Dr. Krishna Bathula**  
+*Seidenberg School of Computer Science and Information Systems, Pace University*
 
-## Research question and contribution
+> **The question:** How much can we learn about a recorded NYPD arrest's *felony or misdemeanor label* using time and location alone—without including the charge codes that reveal the answer?
 
-How much predictive information about an arrest's existing administrative felony-versus-misdemeanor label can be extracted from **when and where** the arrest was recorded, without using charge-defining fields?
+<img src="figures/research_overview.svg" alt="Study dashboard: 141,870 raw records, 138,580 eligible records, 64.79 percent LightGBM accuracy, ROC AUC 0.692" width="980"/>
 
-Our contribution is a leakage-conscious classification experiment combining (i) an auditable data preparation process, (ii) eight non-charge contextual predictors, (iii) LightGBM gradient-boosted decision trees with an internal validation-selected probability threshold, and (iv) multi-metric evaluation against a majority-class baseline. This design tests the information content of contextual variables, not individual guilt or prospective criminal behavior.
+**Explore:** [EDA charts](#exploratory-data-analysis) · [Method](#research-workflow) · [Model results](#model-evaluation) · [Detailed report](report/technical_report.md) · [Reproduce the model](#reproduce-the-study)
 
-## Related literature and research gap
+---
 
-Lum and Isaac (2016) caution against treating historical enforcement records as unbiased measurements of criminal activity. Ensign et al. (2018) study how predictive policing systems can amplify feedback loops. LightGBM (Ke et al., 2017) offers an efficient gradient-boosted tree method, but predictive performance alone does not resolve the validity or fairness concerns in arrest data. Our project examines a deliberately restricted feature set and reports its limits rather than proposing an operational policing system.
+## Research in 30 seconds
 
-## Dataset and preparation
+We studied **141,870 recorded NYPD arrests** in a saved January–June 2026 extract. After excluding **864 missing charge labels** and **2,426 records with other charge categories**, the binary modeling dataset contained **138,580 records**: **82,929 misdemeanors** and **55,651 felonies**.
 
-**Public source:** [NYC Open Data, NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc), dataset ID `uip8-fykc`. The locally analyzed extract covers January 1 through June 30, 2026, with **141,870 records and 19 original columns**. A preliminary audit found no duplicated nonblank arrest IDs. Of **141,870** raw records, **864** have missing `LAW_CAT_CD` and **2,426** have non-F/M label values: `V` (1,896), `9` (426), `I` (99), and the literal `(null)` (5). Thus **3,290** records were excluded, leaving **138,580** for binary classification: felony (`F`, **55,651**) and misdemeanor (`M`, **82,929**). The label `9` is retained as a literal code in this count, not interpreted as felony or misdemeanor.
+Our final **LightGBM** model uses eight time-and-location predictors. On **27,716 untouched test records**, it achieved **64.79% accuracy**, **0.692 ROC-AUC**, and **0.542 felony F1**. The predictive signal is real but **modest**; these results are not suitable for operational policing.
 
-Target `y=1` means the *existing recorded classification* is felony; `y=0` means misdemeanor. The eight predictors are **month, weekday, borough, arrest precinct, jurisdiction code, latitude, longitude, and day of month**. Categorical features are one-hot encoded; missing numeric values are median-imputed using the internal training partition. We exclude `LAW_CAT_CD` itself; charge code and offense fields (`LAW_CODE`, `PD_CD`, `PD_DESC`, `KY_CD`, `OFNS_DESC`); arrest ID; and demographic fields (age, race, sex). Exclusion of demographic columns is not evidence of fairness.
+## Exploratory data analysis
 
-**Data splits:** stratified random holdout with **110,864 training** and **27,716 test** records (80/20; random state 42). A stratified 20% subset of the training data (about **22,173** records) was reserved for internal model and decision-threshold selection. The final LightGBM fit used the full outer training split; the test set was held out for reporting. This is a retrospective **random**, not a later-date holdout, evaluation.
+The graphs below represent **actual aggregate values from the original study extract**, not simulated arrest records. Monthly, borough and offense totals use all 141,870 rows; felony/misdemeanor class shares use the filtered subset of 138,580.
 
-## Descriptive observations
+### 1. Class balance
 
-For all 141,870 records, the highest monthly total was **April: 25,129**, followed by **May: 25,128**; **Brooklyn: 42,877** was the largest borough total (~30.2% of records). The most common recorded offense grouping was **Assault 3 & Related Offenses: 20,106**. These are counts of recorded arrests, *not* population-normalized crime rates or evidence about the incidence of unreported offenses.
+<img src="figures/charge_distribution.svg" alt="Misdemeanor 82929 and felony 55651 class distribution" width="850"/>
 
-## Model design, training, and decision rule
+*Figure 1. Misdemeanor labels account for 59.84% of the eligible records; felony labels account for 40.16%.*
 
-We use `LGBMClassifier`, a sequential ensemble of gradient-boosted decision trees. The notebook evaluates six parameter families and probability thresholds on the internal validation split, selecting the configuration that maximizes validation accuracy **subject to felony F1 >= 0.54**. Selected configuration: **800 trees**, **31 leaves**, **maximum depth 9**, **minimum leaf samples 90**, **learning rate 0.055**, and **column sampling 0.9**. The selected felony probability decision threshold is **0.45** (predict felony if `P(F) >= 0.45`).
+### 2. Month-by-month patterns
 
-The model was refitted on the full outer training data after model and threshold selection. Metrics below are from the same untouched outer test set. For reproducibility, the experiment used a 42 random seed for the outer split and a 43 seed for the inner split.
+<img src="figures/monthly_arrests.svg" alt="Monthly recorded arrest totals from January to June 2026" width="850"/>
 
-## Held-out results (27,716 records)
+*Figure 2. April recorded 25,129 arrests and May 25,128. The near tie is important: monthly totals should not be presented as a strong seasonal trend.*
 
-| Metric | Majority-class baseline | Tuned LightGBM |
-|---|---:|---:|
+### 3. Borough patterns
+
+<img src="figures/borough_totals.svg" alt="Recorded arrest counts for five NYC boroughs" width="850"/>
+
+*Figure 3. Brooklyn accounted for 42,877 arrest records—the largest borough total. These are recorded counts, **not** population-adjusted crime rates.*
+
+### 4. Leading offense categories
+
+<img src="figures/leading_offenses.svg" alt="Recorded top offense category counts" width="850"/>
+
+*Figure 4. Assault 3 and Related Offenses was the largest recorded group (20,106). These charge-related fields were used only for descriptive analysis and **never supplied to the classifier**.*
+
+### 5. Borough-by-month pattern
+
+<img src="figures/borough_month_heatmap.svg" alt="Heatmap of recorded arrests by borough and month" width="850"/>
+
+*Figure 5. The heatmap summarizes geographic differences across the six-month period. It is descriptive and does not establish causes or policing effectiveness.*
+
+## Research workflow
+
+<img src="figures/workflow.svg" alt="Data source, label filtering, eight contextual features, train and test split, inner validation, final evaluation" width="850"/>
+
+*Figure 6. The original stratified **80/20 split** preserved class proportions: **110,864 training** and **27,716 test** records. Configuration and threshold were chosen using validation data within training.*
+
+**Inputs:** month, weekday, borough, arrest precinct, jurisdiction code, latitude, longitude and day of month.  
+**Excluded to prevent label leakage:** law code, offense description, other charge-defining variables and the target label itself. Demographic features were also excluded to keep this study focused on contextual predictors; their exclusion does **not** prove fairness.
+
+**Why LightGBM?** Gradient-boosted trees capture nonlinear relationships in structured tabular data. The selected configuration used **800 trees**, **31 leaves**, maximum depth **9**, learning rate **0.055**, and a validation-selected felony probability threshold of **0.45**.
+
+## Model evaluation
+
+| Held-out metric | Majority-class baseline | LightGBM |
+|:--|--:|--:|
 | Accuracy | 59.84% | **64.79%** |
-| Felony precision | 0% | **56.73%** |
-| Felony recall | 0% | **51.97%** |
-| Felony F1 | 0.000 | **0.542** |
 | ROC-AUC | 0.500 | **0.692** |
-| Balanced accuracy | 0.500 | **0.627** |
+| Felony recall | 0.00% | **51.97%** |
+| Felony F1-score | 0.000 | **0.542** |
+| Balanced accuracy | 50.00% | **62.68%** |
 
-**Confusion matrix** (actual rows × predicted columns, misdemeanor then felony):  
-- Actual misdemeanor → predicted misdemeanor **12,174** (true negative); predicted felony **4,412** (false positive).  
-- Actual felony → predicted misdemeanor **5,346** (false negative); predicted felony **5,784** (true positive).  
+### How the threshold was selected
 
-The model improves **overall accuracy by 4.95 percentage points** over always predicting misdemeanor; its AUC indicates **moderate**, not strong, ranking information. At the chosen threshold it fails to identify about 48% of felony-labeled records and falsely labels 4,412 misdemeanor records as felonies. Its train accuracy (**68.83%**) exceeds test accuracy (**64.79%**), indicating a measurable generalization gap.
+<img src="figures/threshold_validation.svg" alt="Validation accuracy and felony F1 versus probability decision threshold" width="850"/>
 
-## Reconciliation with the previously approved SARD abstract
+*Figure 7. A threshold of **0.45** maximized the specified validation accuracy objective while maintaining validation felony F1 of at least **0.54**. The held-out test set did not select this threshold.*
 
-The approved abstract described a **class-balanced Random Forest** on **five contextual predictors**, using a 0.50 decision threshold. On the same stratified 80/20 split, its held-out test accuracy was **53.94%**, felony recall **78.58%**, felony F1 **0.5781**, and ROC-AUC **0.6174**. The final poster reports the subsequently evaluated **LightGBM**, adding latitude, longitude, and day of month (eight predictors total), with 800 boosting trees, 31 leaves, depth 9, learning rate 0.055, and a **0.45 threshold selected within the training data** subject to validation felony F1 >= 0.54.
+### What did the model get wrong?
 
-The final LightGBM's held-out test accuracy is **64.79%**, ROC-AUC **0.6921**, felony F1 **0.5424**, and felony recall **51.97%**. Compared with the Random Forest, LightGBM makes fewer felony predictions: false positives fall from **10,381** to **4,412**, whereas missed felony records (false negatives) increase from **2,384** to **5,346**. Thus the drop in felony recall is an explicit **precision–recall and model-selection tradeoff**, not a discrepancy in data size or a claim that the advanced model is uniformly superior. All reported final figures match the saved, executed advanced-model notebook, and there was no change to the outer held-out test set.
+<img src="figures/confusion_matrix.svg" alt="Confusion matrix for LightGBM: TN 12174 FP 4412 FN 5346 TP 5784" width="850"/>
 
-## Interpretation, risks, and limitations
+*Figure 8. Of 11,130 actual felony-labeled test records, **5,784 were correctly identified** and **5,346 were missed**. The model also incorrectly classified **4,412 misdemeanors** as felonies. Accuracy alone hides these errors.*
 
-The model's predictive value is limited. Counts may depend on policing practices, reporting policies, geography, and unobserved mechanisms. A random train/test split from the same six-month period is susceptible to shared temporal/geographic patterns and does **not** establish performance on future periods, other jurisdictions, or different enforcement regimes. Latitude and precinct may proxy for sensitive neighborhood attributes even when demographics are excluded. Neither causal claims nor fairness conclusions follow from these metrics.
+### Which contextual inputs mattered?
 
-This project studies **classification of already recorded charge labels**, not prediction of future arrests, guilt, or crime. **Do not use this demonstration to make enforcement decisions.** All reported numbers are retrospective test outcomes from the saved project notebook.
+<img src="figures/feature_importance.svg" alt="Permutation importance ranked by change in ROC-AUC on shuffled features" width="850"/>
 
-## Future research
+*Figure 9. Longitude, jurisdiction code, and latitude showed the largest recorded permutation-importance values. Importance measures a model dependency, **not a causal effect** of geography.*
 
-1. Evaluate out-of-time generalization (train on earlier months, test on later dates) and repeat over more years.
-2. Examine threshold calibration and precision-recall costs rather than optimizing a single headline metric.
-3. Audit subgroup and geographic error disparities, data missingness, and data collection biases with appropriate oversight.
-4. Compare feature ablations and evaluate whether spatial resolution changes robustness.
+## Key interpretation
 
-## Reproducibility
+The final model improves accuracy by **4.95 percentage points** over always predicting misdemeanor, but its **ROC-AUC of 0.692** shows only moderate separation of the two classes. A previous class-balanced Random Forest detected more felony-labeled records; the final LightGBM trades some felony recall for improved overall accuracy and fewer false-positive felony predictions. See the [full technical reconciliation and limitations](report/technical_report.md).
 
-Data source and access: [NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc). Original research implementation: Python notebook `NYPD_Advanced_Executed_Notebook.ipynb`; libraries include pandas, NumPy, scikit-learn, LightGBM and Matplotlib. The notebook and the original dataset extract are maintained by the student authors and can be provided to faculty for reproduction. No person-level arrest data is redistributed here.
+**Important limitation:** This is **retrospective classification of already recorded arrest labels**, not future-crime forecasting or a measure of guilt. Arrest datasets may reflect enforcement practices, reporting choices, and geographically patterned biases. Do **not** use this model to guide decisions about people or neighborhoods.
 
-## Scholarly references
+## Reproduce the study
 
-1. Lum, K., & Isaac, W. (2016). "To Predict and Serve?" *Significance*, 13(5), 14–19. [DOI](https://doi.org/10.1111/j.1740-9713.2016.00960.x).
-2. Ensign, D., Friedler, S. A., Neville, S., Scheidegger, C., & Venkatasubramanian, S. (2018). "Runaway Feedback Loops in Predictive Policing." *Proceedings of Machine Learning Research*, 81, 160–171. [Paper](https://proceedings.mlr.press/v81/ensign18a.html).
-3. Ke, G., et al. (2017). "LightGBM: A Highly Efficient Gradient Boosting Decision Tree." *Advances in Neural Information Processing Systems*, 30. [Paper](https://papers.neurips.cc/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html).
+This repository intentionally **does not redistribute row-level arrest data**. Download a historical copy of [NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc) from NYC Open Data. The city's live year-to-date dataset may have changed since the archived January–June extract, so a new download may produce different results.
 
-**Contact:** hm80478n@pace.edu • ec90706p@pace.edu • kbathula@pace.edu
+```bash
+pip install -r requirements.txt
+python code/reproduce_lightgbm.py "NYPD_Arrest_Data_(Year_to_Date)_20261019.csv"
+```
+
+**Files to explore:**
+
+| Resource | What it contains |
+|:--|:--|
+| [Complete research report](report/technical_report.md) | Research question, prior literature, full methodology, evaluation, limitations and references |
+| [Python reproduction script](code/reproduce_lightgbm.py) | Final LightGBM evaluation using the archived dataset |
+| [Jupyter notebook starter](notebooks/reproduce_study.ipynb) | Notebook entry point for running the reproduction script |
+| [Aggregate dataset summary](data/aggregate_counts.csv) | Verified non-person-level EDA counts and final metrics |
+| [Dataset provenance](data/README.md) | Source, 3,290 excluded records, feature policy and caveats |
+| [Figure collection](figures/) | Nine vector charts/diagrams suitable for zooming |
+
+The **full SARD poster** is exhibited by the authors at the event; the research report and figures are available here for visitors to explore.
+
+## Future work
+
+Evaluate a **later-date holdout**, inspect errors across geographic groups, test probability calibration, and audit whether observed spatial patterns depend on enforcement or reporting practices. Model accuracy alone is not a justification for deployment.
+
+## References
+
+1. Lum, K., & Isaac, W. (2016). “To Predict and Serve?” *Significance*, 13(5), 14–19. [DOI](https://doi.org/10.1111/j.1740-9713.2016.00960.x).
+2. Ensign, D., et al. (2018). “Runaway Feedback Loops in Predictive Policing.” *Proceedings of Machine Learning Research*, 81, 160–171. [Publication](https://proceedings.mlr.press/v81/ensign18a.html).
+3. Ke, G., et al. (2017). “LightGBM: A Highly Efficient Gradient Boosting Decision Tree.” *NeurIPS 2017*. [Paper](https://papers.neurips.cc/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html).
+4. [NYPD Arrest Data (Year to Date)](https://data.cityofnewyork.us/d/uip8-fykc). NYC Open Data (dataset uip8-fykc).
+
+---
+
+### Research team and contact
+
+**Hritik Mathur** — hm80478n@pace.edu  
+**Eric Chisala** — ec90706p@pace.edu  
+**Faculty Advisor: Dr. Krishna Bathula** — kbathula@pace.edu
+
+*CS667 · Seidenberg School of Computer Science and Information Systems · Pace University · SARD 2026*
+
