@@ -1,0 +1,32 @@
+metric,group,value,scope
+raw_arrest_records,all,141870,Jan-Jun 2026 extract
+eligible_arrest_records,felony_misdemeanor,138580,filtered binary labels
+excluded_records,missing_charge_label,864,source data
+excluded_records,other_charge_labels,2426,source data
+class_records,misdemeanor,82929,eligible subset
+class_records,felony,55651,eligible subset
+month_count,January,23542,all source records
+month_count,February,21069,all source records
+month_count,March,24696,all source records
+month_count,April,25129,all source records
+month_count,May,25128,all source records
+month_count,June,22306,all source records
+borough_count,Brooklyn,42877,all source records
+borough_count,Bronx,32682,all source records
+borough_count,Manhattan,32089,all source records
+borough_count,Queens,29053,all source records
+borough_count,Staten Island,5169,all source records
+offense_count,Assault 3 & Related Offenses,20106,all source records
+offense_count,Petit Larceny,13357,all source records
+offense_count,Felony Assault,11822,all source records
+offense_count,Dangerous Drugs,11103,all source records
+offense_count,Miscellaneous Penal Law,9207,all source records
+offense_count,Vehicle and Traffic Laws,8948,all source records
+test_confusion,TN,12174,held-out test LightGBM
+test_confusion,FP,4412,held-out test LightGBM
+test_confusion,FN,5346,held-out test LightGBM
+test_confusion,TP,5784,held-out test LightGBM
+test_metric,accuracy,0.6479289941,held-out test LightGBM
+test_metric,roc_auc,0.6921464172,held-out test LightGBM
+test_metric,felony_f1,0.5424364625,held-out test LightGBM
+test_metric,felony_recall,0.5196765499,held-out test LightGBM
